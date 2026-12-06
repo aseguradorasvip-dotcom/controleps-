@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestión PILA Pro | Control de Seguridad Social & Cobros</title>
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .navy-gradient {
+      background: linear-gradient(135deg, #090d16 0%, #0f172a 60%, #1e293b 100%);
+    }
+    .emerald-gradient {
+      background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+    }
+    .card-shadow {
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-emerald-600 selection:text-white">
+
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- BARRA SUPERIOR -->
+  <header class="navy-gradient text-white sticky top-0 z-30 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl emerald-gradient flex items-center justify-center shadow-md">
+          <i data-lucide="shield-check" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <span class="font-extrabold text-base sm:text-lg tracking-tight block leading-none">Gestión PILA Pro</span>
+          <span class="text-[11px] text-emerald-400 font-medium">Relación de Pagos • EPS, Pensión, ARL & Caja</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openSettingsModal()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5">
+          <i data-lucide="settings" class="w-4 h-4 text-amber-400"></i>
+          <span class="hidden sm:inline">Cuentas & Mensajes</span>
+        </button>
+        <button onclick="exportMonthlyCSV()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5">
+          <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
+          <span class="hidden sm:inline">Excel Mes</span>
+        </button>
+        <button onclick="openClientModal()" class="px-3.5 py-2 rounded-xl emerald-gradient hover:opacity-95 text-white text-xs font-extrabold shadow-md transition flex items-center gap-1.5">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>+ Nuevo Cliente</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+
+    <!-- CONTROLES DE PERIODO Y FILTROS -->
+    <div class="bg-white rounded-3xl p-5 border border-slate-200/70 card-shadow flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Periodo de Cotización</label>
+          <div class="flex items-center gap-2 bg-slate-900 text-white px-3.5 py-2 rounded-2xl">
+            <i data-lucide="calendar" class="w-4 h-4 text-emerald-400"></i>
+            <input type="month" id="period-selector" onchange="renderDashboard()" class="bg-transparent text-sm font-extrabold focus:outline-none [color-scheme:dark]" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Filtrar Estado</label>
+          <select id="status-filter" onchange="renderDashboard()" class="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-800 focus:outline-none">
+            <option value="ALL">Todos los clientes</option>
+            <option value="Pendiente">Pendientes por pagar</option>
+            <option value="Pagado">Pagados en el mes</option>
+            <option value="Vencido">En mora / Vencidos</option>
+          </select>
+        </div>
+
+        <div class="flex-1 min-w-[200px]">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Buscar Cotizante</label>
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            <input type="text" id="search-input" oninput="renderDashboard()" placeholder="Nombre, cédula, EPS o operador..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 self-start lg:self-end">
+        <button onclick="openBulkReminderModal()" class="px-4 py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-extrabold transition flex items-center gap-2">
+          <i data-lucide="message-circle" class="w-4 h-4 text-emerald-600"></i>
+          <span>Cobros Pendientes (<span id="pending-badge-count">0</span>)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- TARJETAS KPI DEL MES -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/70 card-shadow">
+        <div class="flex items-center justify-between text-slate-400 text-[11px] font-bold uppercase">
+          <span>Recaudo Total del Mes</span>
+          <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="wallet" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <p id="kpi-collected" class="font-extrabold text-2xl text-slate-900 mt-2">$0</p>
+        <p id="kpi-collected-sub" class="text-[11px] text-emerald-700 font-semibold mt-1">0 de 0 clientes pagados</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/70 card-shadow">
+        <div class="flex items-center justify-between text-slate-400 text-[11px] font-bold uppercase">
+          <span>Por Cobrar en el Mes</span>
+          <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <i data-lucide="clock" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <p id="kpi-pending" class="font-extrabold text-2xl text-amber-600 mt-2">$0</p>
+        <p id="kpi-pending-sub" class="text-[11px] text-slate-500 mt-1">0 planillas pendientes</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/70 card-shadow">
+        <div class="flex items-center justify-between text-slate-400 text-[11px] font-bold uppercase">
+          <span>Tus Honorarios (Utilidad)</span>
+          <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <i data-lucide="badge-dollar-sign" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <p id="kpi-fees-earned" class="font-extrabold text-2xl text-indigo-950 mt-2">$0</p>
+        <p id="kpi-fees-total" class="text-[11px] text-slate-500 mt-1">Meta mes: $0</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/70 card-shadow">
+        <div class="flex items-center justify-between text-slate-400 text-[11px] font-bold uppercase">
+          <span>Valor Planillas PILA</span>
+          <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+            <i data-lucide="landmark" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <p id="kpi-pila-cost" class="font-extrabold text-2xl text-slate-900 mt-2">$0</p>
+        <p class="text-[11px] text-slate-500 mt-1">A dispersar en operadores</p>
+      </div>
+    </div>
+
+    <!-- TABLA DE RELACIÓN DE PAGOS -->
+    <div class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/70 card-shadow">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="font-extrabold text-lg text-slate-900">Relación Mensual de Afiliados y Planillas</h2>
+          <p class="text-xs text-slate-500">Envía recordatorios de cobro por WhatsApp, registra el pago de la planilla y comparte el soporte en un clic.</p>
+        </div>
+        <span id="table-count-badge" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold self-start sm:self-auto">0 registros</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              <th class="py-3 px-2">Cotizante / Cédula</th>
+              <th class="py-3 px-2">Entidades (EPS / AFP / ARL / Caja)</th>
+              <th class="py-3 px-2 text-center">Límite PILA</th>
+              <th class="py-3 px-2 text-right">Liquidación Mes</th>
+              <th class="py-3 px-2 text-center">Estado & Planilla</th>
+              <th class="py-3 px-2 text-right">Acciones WhatsApp / Pago</th>
+            </tr>
+          </thead>
+          <tbody id="clients-tbody" class="divide-y divide-slate-100 text-xs"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ==================== MODAL NUEVO / EDITAR CLIENTE ==================== -->
+  <div id="client-modal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl my-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div>
+          <h3 id="client-modal-title" class="font-extrabold text-lg text-slate-900">Registrar Cotizante</h3>
+          <p class="text-xs text-slate-500">Configura sus entidades, IBC y valor mensual a cobrar.</p>
+        </div>
+        <button onclick="closeModal('client-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <form onsubmit="saveClientForm(event)" class="space-y-4 mt-4">
+        <input type="hidden" id="cli-id" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Nombre Completo / Empresa *</label>
+            <input type="text" id="cli-name" required placeholder="Ej. Carlos Eduardo Méndez" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cédula / NIT *</label>
+            <input type="text" id="cli-doc" required placeholder="Ej. 1045678912" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">WhatsApp (con 57) *</label>
+            <input type="tel" id="cli-phone" required placeholder="573001234567" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tipo Cotizante</label>
+            <select id="cli-type" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold">
+              <option value="Independiente">Independiente</option>
+              <option value="Contratista">Contratista</option>
+              <option value="Empleado / Empresa">Empleado / Empresa</option>
+              <option value="Beneficiario / UPC">UPC Adicional</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Operador PILA</label>
+            <select id="cli-operator" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold">
+              <option value="Aportes en Línea">Aportes en Línea</option>
+              <option value="SOI">SOI</option>
+              <option value="Mi Planilla">Mi Planilla</option>
+              <option value="Asopagos">Asopagos</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+          <span class="text-[11px] font-extrabold uppercase text-slate-700 block">Entidades Afiliadas</span>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">EPS</label>
+              <input type="text" id="cli-eps" placeholder="Sura / Sanitas" value="Sura EPS" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Fondo Pensión</label>
+              <input type="text" id="cli-afp" placeholder="Porvenir / Protección" value="Porvenir" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">ARL + Nivel</label>
+              <input type="text" id="cli-arl" placeholder="AXA Colpatria R1" value="AXA Colpatria (Riesgo I)" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Caja Comp.</label>
+              <input type="text" id="cli-caja" placeholder="Combarranquilla / N/A" value="Combarranquilla (4%)" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">IBC Base (COP) *</label>
+            <input type="number" id="cli-ibc" required value="1423500" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Valor Planilla PILA *</label>
+            <input type="number" id="cli-pila" required value="469800" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-indigo-700 uppercase mb-1">Tus Honorarios / Admin *</label>
+            <input type="number" id="cli-fee" required value="35000" class="w-full px-3 py-2.5 bg-indigo-50 border border-indigo-200 rounded-xl text-xs font-extrabold text-indigo-950" />
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('client-modal')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl emerald-gradient text-white text-xs font-extrabold shadow">Guardar Cotizante</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL REGISTRAR PAGO DEL MES ==================== -->
+  <div id="payment-modal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase text-emerald-700">Confirmar Recaudo & Planilla</span>
+          <h3 id="pay-modal-client-name" class="font-extrabold text-lg text-slate-900">Cliente</h3>
+        </div>
+        <button onclick="closeModal('payment-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <form onsubmit="savePaymentForm(event)" class="space-y-3.5">
+        <input type="hidden" id="pay-client-id" />
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-600">Total Cobrado al Cliente:</span>
+          <span id="pay-modal-total" class="font-extrabold text-lg text-emerald-700">$0</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Fecha de Pago *</label>
+            <input type="date" id="pay-date" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Medio de Pago *</label>
+            <select id="pay-method" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold">
+              <option value="Nequi">Nequi</option>
+              <option value="Bancolombia">Bancolombia</option>
+              <option value="Nu">Nu</option>
+              <option value="PSE">PSE</option>
+              <option value="Efectivo">Efectivo</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Número de Planilla PILA Pagada *</label>
+          <input type="text" id="pay-planilla-num" required placeholder="Ej. 9485726103" class="w-full px-3 py-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs font-mono font-bold text-emerald-950" />
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input type="checkbox" id="pay-send-wa" checked class="w-4 h-4 accent-emerald-600 rounded" />
+          <label for="pay-send-wa" class="text-xs font-semibold text-slate-700">Abrir WhatsApp al guardar para enviar confirmación al cliente</label>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('payment-modal')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Cancelar</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl emerald-gradient text-white text-xs font-extrabold shadow">Confirmar Pago</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL COBROS PENDIENTES (LISTA RÁPIDA WHATSAPP) ==================== -->
+  <div id="bulk-modal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl my-auto max-h-[85vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="font-extrabold text-lg text-slate-900">Recordatorios Pendientes del Mes</h3>
+          <p class="text-xs text-slate-500">Haz clic en cada cliente para enviarle su mensaje personalizado de cobro por WhatsApp.</p>
+        </div>
+        <button onclick="closeModal('bulk-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="bulk-list" class="space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL CONFIGURACIÓN CUENTAS Y PLANTILLA WHATSAPP ==================== -->
+  <div id="settings-modal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="font-extrabold text-lg text-slate-900">Datos de Pago & Mensaje WhatsApp</h3>
+        <button onclick="closeModal('settings-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveSettingsForm(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tus Cuentas para Recibir Pagos (se incluyen en el recordatorio)</label>
+          <input type="text" id="set-accounts" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Nombre de tu Asesoría</label>
+          <input type="text" id="set-brand" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold" />
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('settings-modal')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Guardar Configuración</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "gestion_pila_pro_v1";
+
+    const DEFAULT_SETTINGS = {
+      brandName: "Asesoría Integral en Seguridad Social",
+      paymentAccounts: "Nequi: 301 323 9366 • Bancolombia Ahorros: 000-000000-00"
+    };
+
+    const DEFAULT_CLIENTS = [
+      {
+        id: "PILA-01",
+        name: "Carlos Eduardo Méndez",
+        doc: "1045678912",
+        phone: "573001234567",
+        type: "Independiente",
+        operator: "Aportes en Línea",
+        eps: "Sura EPS",
+        afp: "Porvenir",
+        arl: "AXA Colpatria (Riesgo I)",
+        caja: "Combarranquilla (4%)",
+        ibc: 1423500,
+        pilaValue: 469800,
+        feeValue: 35000
+      },
+      {
+        id: "PILA-02",
+        name: "María Fernanda López",
+        doc: "1140889245",
+        phone: "573019876543",
+        type: "Contratista",
+        operator: "SOI",
+        eps: "Sanitas EPS",
+        afp: "Protección",
+        arl: "Sura ARL (Riesgo II)",
+        caja: "N/A",
+        ibc: 2000000,
+        pilaValue: 590800,
+        feeValue: 40000
+      },
+      {
+        id: "PILA-03",
+        name: "Jhonatan Torres Construcciones",
+        doc: "72289408",
+        phone: "573154443322",
+        type: "Independiente",
+        operator: "Aportes en Línea",
+        eps: "Nueva EPS",
+        afp: "Colpensiones",
+        arl: "Positiva (Riesgo IV)",
+        caja: "Cajacopi (4%)",
+        ibc: 1423500,
+        pilaValue: 525400,
+        feeValue: 35000
+      },
+      {
+        id: "PILA-04",
+        name: "Ana Sofía Castro",
+        doc: "1042456199",
+        phone: "573005556677",
+        type: "Independiente",
+        operator: "Mi Planilla",
+        eps: "Salud Total",
+        afp: "Porvenir",
+        arl: "AXA Colpatria (Riesgo I)",
+        caja: "N/A",
+        ibc: 1423500,
+        pilaValue: 412900,
+        feeValue: 30000
+      }
+    ];
+
+    let appState = {
+      settings: { ...DEFAULT_SETTINGS },
+      clients: [],
+      payments: {} // key: "YYYY-MM_CLIENTID" -> { paid: true, date, method, planillaNum, amount }
+    };
+
+    function formatCOP(n) {
+      return "$" + Number(n || 0).toLocaleString("es-CO");
+    }
+
+    function getMonthLabel(ym) {
+      const [y, m] = ym.split("-");
+      const months = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+      return `${months[Number(m) - 1] || m} ${y}`;
+    }
+
+    // Cálculo aproximado del día hábil límite PILA según últimos 2 dígitos de cédula (Decreto 1990)
+    function getPilaDueDayLabel(doc) {
+      const clean = String(doc || "").replace(/\D/g, "");
+      const last2 = Number(clean.slice(-2) || "0");
+      let diaHabil = 2;
+      if (last2 <= 7) diaHabil = 2;
+      else if (last2 <= 14) diaHabil = 3;
+      else if (last2 <= 21) diaHabil = 4;
+      else if (last2 <= 28) diaHabil = 5;
+      else if (last2 <= 35) diaHabil = 6;
+      else if (last2 <= 42) diaHabil = 7;
+      else if (last2 <= 49) diaHabil = 8;
+      else if (last2 <= 56) diaHabil = 9;
+      else if (last2 <= 63) diaHabil = 10;
+      else if (last2 <= 70) diaHabil = 11;
+      else if (last2 <= 77) diaHabil = 12;
+      else if (last2 <= 84) diaHabil = 13;
+      else if (last2 <= 92) diaHabil = 14;
+      else diaHabil = 15;
+      return `Día hábil ${diaHabil}`;
+    }
+
+    function showToast(msg, type = "success") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const colors = {
+        success: "bg-slate-900 text-white border-emerald-500",
+        warning: "bg-amber-950 text-white border-amber-500",
+        error: "bg-rose-950 text-white border-rose-500"
+      };
+      el.className = `pointer-events-auto p-3.5 rounded-2xl shadow-xl border-l-4 text-xs font-semibold ${colors[type] || colors.success}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function loadState() {
+      const now = new Date();
+      const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      document.getElementById("period-selector").value = currentYM;
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState.settings = parsed.settings || { ...DEFAULT_SETTINGS };
+          appState.clients = parsed.clients?.length ? parsed.clients : DEFAULT_CLIENTS;
+          appState.payments = parsed.payments || {};
+          return;
+        }
+      } catch (e) {}
+
+      appState.clients = JSON.parse(JSON.stringify(DEFAULT_CLIENTS));
+      // Dejar 1 cliente pagado de ejemplo en el mes actual
+      appState.payments[`${currentYM}_PILA-01`] = {
+        paid: true,
+        date: now.toISOString().slice(0, 10),
+        method: "Nequi",
+        planillaNum: "9485721044",
+        amount: 504800
+      };
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {}
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      loadState();
+      renderDashboard();
+      lucide.createIcons();
+    });
+
+    function getClientPeriodStatus(client, period) {
+      const pay = appState.payments[`${period}_${client.id}`];
+      if (pay && pay.paid) return { status: "Pagado", payment: pay };
+
+      const now = new Date();
+      const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      if (period < currentYM) return { status: "Vencido", payment: null };
+      if (period === currentYM && now.getDate() > 18) return { status: "Vencido", payment: null };
+      return { status: "Pendiente", payment: null };
+    }
+
+    function renderDashboard() {
+      const period = document.getElementById("period-selector").value;
+      const statusFilter = document.getElementById("status-filter").value;
+      const query = (document.getElementById("search-input").value || "").toLowerCase().trim();
+
+      let totalCollected = 0;
+      let totalPending = 0;
+      let feesEarned = 0;
+      let feesPotential = 0;
+      let pilaCostTotal = 0;
+      let paidCount = 0;
+      let pendingCount = 0;
+
+      const enriched = appState.clients.map(c => {
+        const totalClient = Number(c.pilaValue || 0) + Number(c.feeValue || 0);
+        const { status, payment } = getClientPeriodStatus(c, period);
+
+        feesPotential += Number(c.feeValue || 0);
+        pilaCostTotal += Number(c.pilaValue || 0);
+
+        if (status === "Pagado") {
+          paidCount++;
+          totalCollected += totalClient;
+          feesEarned += Number(c.feeValue || 0);
+        } else {
+          pendingCount++;
+          totalPending += totalClient;
+        }
+
+        return { ...c, totalClient, status, payment };
+      });
+
+      document.getElementById("kpi-collected").textContent = formatCOP(totalCollected);
+      document.getElementById("kpi-collected-sub").textContent = `${paidCount} de ${appState.clients.length} clientes pagados`;
+      document.getElementById("kpi-pending").textContent = formatCOP(totalPending);
+      document.getElementById("kpi-pending-sub").textContent = `${pendingCount} planillas por recaudar`;
+      document.getElementById("kpi-fees-earned").textContent = formatCOP(feesEarned);
+      document.getElementById("kpi-fees-total").textContent = `Meta mes: ${formatCOP(feesPotential)}`;
+      document.getElementById("kpi-pila-cost").textContent = formatCOP(pilaCostTotal);
+      document.getElementById("pending-badge-count").textContent = pendingCount;
+
+      const visible = enriched.filter(item => {
+        const matchStatus = statusFilter === "ALL" || item.status === statusFilter;
+        const matchQuery = !query ||
+          item.name.toLowerCase().includes(query) ||
+          item.doc.includes(query) ||
+          item.eps.toLowerCase().includes(query) ||
+          item.operator.toLowerCase().includes(query);
+        return matchStatus && matchQuery;
+      });
+
+      document.getElementById("table-count-badge").textContent = `${visible.length} cotizantes`;
+      const tbody = document.getElementById("clients-tbody");
+
+      if (visible.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">No hay cotizantes que coincidan con el filtro.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = visible.map(c => {
+        const isPaid = c.status === "Pagado";
+        const isOverdue = c.status === "Vencido";
+        const dueLabel = getPilaDueDayLabel(c.doc);
+
+        let statusBadge = "";
+        if (isPaid) {
+          statusBadge = `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-[11px]">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600"></i> PAGADO
+            </span>
+            <span class="block text-[10px] font-mono text-slate-500 mt-1">Planilla: ${c.payment?.planillaNum || "-"}</span>
+            <span class="block text-[10px] text-slate-400">${c.payment?.date || ""} • ${c.payment?.method || ""}</span>
+          `;
+        } else if (isOverdue) {
+          statusBadge = `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-extrabold text-[11px]">
+              <i data-lucide="alert-circle" class="w-3.5 h-3.5 text-rose-600"></i> VENCIDO / MORA
+            </span>
+            <span class="block text-[10px] text-rose-600 font-semibold mt-1">Requiere cobro urgente</span>
+          `;
+        } else {
+          statusBadge = `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[11px]">
+              <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-600"></i> PENDIENTE
+            </span>
+            <span class="block text-[10px] text-slate-400 mt-1">Sin soporte cargado</span>
+          `;
+        }
+
+        return `
+          <tr class="hover:bg-slate-50/90 ${isPaid ? "bg-emerald-50/20" : isOverdue ? "bg-rose-50/20" : ""}">
+            <td class="py-3.5 px-2">
+              <span class="font-extrabold text-slate-900 block">${c.name}</span>
+              <span class="text-[11px] text-slate-500 font-mono">CC/NIT: ${c.doc}</span>
+              <span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${c.type}</span>
+            </td>
+
+            <td class="py-3.5 px-2">
+              <div class="flex flex-wrap gap-1">
+                <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-900 font-bold text-[10px]">EPS: ${c.eps}</span>
+                <span class="px-2 py-0.5 rounded bg-violet-50 text-violet-900 font-bold text-[10px]">AFP: ${c.afp}</span>
+              </div>
+              <div class="flex flex-wrap gap-1 mt-1">
+                <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-900 font-semibold text-[10px]">ARL: ${c.arl}</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">${c.operator}</span>
+              </div>
+            </td>
+
+            <td class="py-3.5 px-2 text-center">
+              <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 font-bold text-[11px] block">${dueLabel}</span>
+              <span class="text-[10px] text-slate-400 mt-0.5 block">IBC ${formatCOP(c.ibc)}</span>
+            </td>
+
+            <td class="py-3.5 px-2 text-right">
+              <span class="font-extrabold text-sm text-slate-900 block">${formatCOP(c.totalClient)}</span>
+              <span class="text-[10px] text-slate-500 block">PILA: ${formatCOP(c.pilaValue)}</span>
+              <span class="text-[10px] text-indigo-700 font-bold block">Admin: +${formatCOP(c.feeValue)}</span>
+            </td>
+
+            <td class="py-3.5 px-2 text-center">${statusBadge}</td>
+
+            <td class="py-3.5 px-2 text-right">
+              <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                ${!isPaid ? `
+                  <button onclick="sendWhatsAppReminder('${c.id}')" title="Enviar recordatorio de pago por WhatsApp" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition flex items-center gap-1 shadow-sm">
+                    <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Cobrar WA
+                  </button>
+                  <button onclick="openPaymentModal('${c.id}')" title="Registrar pago recibido" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition flex items-center gap-1">
+                    <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i> Pagar
+                  </button>
+                ` : `
+                  <button onclick="sendWhatsAppReceipt('${c.id}')" title="Enviar confirmación de planilla por WhatsApp" class="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-[11px] font-bold transition flex items-center gap-1">
+                    <i data-lucide="send" class="w-3.5 h-3.5 text-teal-700"></i> Soporte WA
+                  </button>
+                  <button onclick="undoPayment('${c.id}')" title="Revertir pago" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                  </button>
+                `}
+                <button onclick="openClientModal('${c.id}')" title="Editar cotizante" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      lucide.createIcons();
+    }
+
+    // ==================== WHATSAPP RECORDATORIOS Y SOPORTES ====================
+    function sendWhatsAppReminder(clientId) {
+      const c = appState.clients.find(x => x.id === clientId);
+      if (!c) return;
+      const period = document.getElementById("period-selector").value;
+      const periodName = getMonthLabel(period);
+      const total = formatCOP(Number(c.pilaValue) + Number(c.feeValue));
+      const due = getPilaDueDayLabel(c.doc);
+
+      const msg =
+`Hola *${c.name}*, cordial saludo de *${appState.settings.brandName}* 👋
+
+Te recordamos el pago de tu *Seguridad Social (${periodName})* para mantener activa tu cobertura sin intereses de mora:
+
+🏥 *EPS:* ${c.eps}
+🏦 *Pensión:* ${c.afp}
+🦺 *ARL:* ${c.arl}
+📅 *Fecha límite:* ${due} del mes
+💰 *Valor Total a transferir:* *${total}*
+
+📲 *Medios de pago:*
+${appState.settings.paymentAccounts}
+
+Por favor envíanos el comprobante por este medio para liquidar y enviarte tu planilla *${c.operator}* al instante. ¡Gracias!`;
+
+      window.open(`https://wa.me/${c.phone}?text=${encodeURIComponent(msg)}`, "_blank");
+    }
+
+    function sendWhatsAppReceipt(clientId) {
+      const c = appState.clients.find(x => x.id === clientId);
+      if (!c) return;
+      const period = document.getElementById("period-selector").value;
+      const pay = appState.payments[`${period}_${c.id}`];
+      const periodName = getMonthLabel(period);
+
+      const msg =
+`✅ *CONFIRMACIÓN DE PAGO SEGURIDAD SOCIAL*
+
+Hola *${c.name}*, te confirmamos que tu planilla correspondiente a *${periodName}* ya quedó paga y al día:
+
+📄 *Operador:* ${c.operator}
+🔢 *N.º de Planilla:* *${pay?.planillaNum || "Confirmada"}*
+🏥 *Entidades:* ${c.eps} • ${c.afp} • ${c.arl}
+💰 *Valor recibido:* ${formatCOP(Number(c.pilaValue) + Number(c.feeValue))}
+📅 *Fecha de pago:* ${pay?.date || ""}
+
+Cualquier inquietud o certificado que necesites, estamos a tu orden.`;
+
+      window.open(`https://wa.me/${c.phone}?text=${encodeURIComponent(msg)}`, "_blank");
+    }
+
+    // ==================== MODALES Y ACCIONES ====================
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+    }
+
+    function openClientModal(clientId = null) {
+      if (clientId) {
+        const c = appState.clients.find(x => x.id === clientId);
+        document.getElementById("client-modal-title").textContent = "Editar Cotizante";
+        document.getElementById("cli-id").value = c.id;
+        document.getElementById("cli-name").value = c.name;
+        document.getElementById("cli-doc").value = c.doc;
+        document.getElementById("cli-phone").value = c.phone;
+        document.getElementById("cli-type").value = c.type;
+        document.getElementById("cli-operator").value = c.operator;
+        document.getElementById("cli-eps").value = c.eps;
+        document.getElementById("cli-afp").value = c.afp;
+        document.getElementById("cli-arl").value = c.arl;
+        document.getElementById("cli-caja").value = c.caja;
+        document.getElementById("cli-ibc").value = c.ibc;
+        document.getElementById("cli-pila").value = c.pilaValue;
+        document.getElementById("cli-fee").value = c.feeValue;
+      } else {
+        document.getElementById("client-modal-title").textContent = "Registrar Nuevo Cotizante";
+        document.getElementById("cli-id").value = "";
+        document.getElementById("cli-name").value = "";
+        document.getElementById("cli-doc").value = "";
+        document.getElementById("cli-phone").value = "57";
+        document.getElementById("cli-ibc").value = 1423500;
+        document.getElementById("cli-pila").value = 469800;
+        document.getElementById("cli-fee").value = 35000;
+      }
+      const m = document.getElementById("client-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function saveClientForm(e) {
+      e.preventDefault();
+      const id = document.getElementById("cli-id").value;
+      const payload = {
+        id: id || "PILA-" + Date.now(),
+        name: document.getElementById("cli-name").value.trim(),
+        doc: document.getElementById("cli-doc").value.trim(),
+        phone: document.getElementById("cli-phone").value.replace(/\D/g, ""),
+        type: document.getElementById("cli-type").value,
+        operator: document.getElementById("cli-operator").value,
+        eps: document.getElementById("cli-eps").value.trim(),
+        afp: document.getElementById("cli-afp").value.trim(),
+        arl: document.getElementById("cli-arl").value.trim(),
+        caja: document.getElementById("cli-caja").value.trim(),
+        ibc: Number(document.getElementById("cli-ibc").value) || 0,
+        pilaValue: Number(document.getElementById("cli-pila").value) || 0,
+        feeValue: Number(document.getElementById("cli-fee").value) || 0
+      };
+
+      if (id) {
+        const idx = appState.clients.findIndex(c => c.id === id);
+        if (idx > -1) appState.clients[idx] = payload;
+      } else {
+        appState.clients.unshift(payload);
+      }
+
+      saveState();
+      closeModal("client-modal");
+      renderDashboard();
+      showToast("Cotizante guardado correctamente.");
+    }
+
+    function openPaymentModal(clientId) {
+      const c = appState.clients.find(x => x.id === clientId);
+      if (!c) return;
+      document.getElementById("pay-client-id").value = c.id;
+      document.getElementById("pay-modal-client-name").textContent = c.name;
+      document.getElementById("pay-modal-total").textContent = formatCOP(Number(c.pilaValue) + Number(c.feeValue));
+      document.getElementById("pay-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("pay-planilla-num").value = "";
+      const m = document.getElementById("payment-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function savePaymentForm(e) {
+      e.preventDefault();
+      const clientId = document.getElementById("pay-client-id").value;
+      const period = document.getElementById("period-selector").value;
+      const c = appState.clients.find(x => x.id === clientId);
+      if (!c) return;
+
+      appState.payments[`${period}_${clientId}`] = {
+        paid: true,
+        date: document.getElementById("pay-date").value,
+        method: document.getElementById("pay-method").value,
+        planillaNum: document.getElementById("pay-planilla-num").value.trim(),
+        amount: Number(c.pilaValue) + Number(c.feeValue)
+      };
+
+      saveState();
+      closeModal("payment-modal");
+      renderDashboard();
+      showToast(`Pago registrado para ${c.name}.`);
+
+      if (document.getElementById("pay-send-wa").checked) {
+        sendWhatsAppReceipt(clientId);
+      }
+    }
+
+    function undoPayment(clientId) {
+      if (!confirm("¿Marcar nuevamente como pendiente este mes?")) return;
+      const period = document.getElementById("period-selector").value;
+      delete appState.payments[`${period}_${clientId}`];
+      saveState();
+      renderDashboard();
+      showToast("Pago revertido a pendiente.", "warning");
+    }
+
+    function openBulkReminderModal() {
+      const period = document.getElementById("period-selector").value;
+      const pending = appState.clients.filter(c => getClientPeriodStatus(c, period).status !== "Pagado");
+      const list = document.getElementById("bulk-list");
+
+      if (pending.length === 0) {
+        list.innerHTML = `<p class="text-center py-6 text-xs text-emerald-700 font-bold">¡Todos los clientes están al día en ${getMonthLabel(period)}!</p>`;
+      } else {
+        list.innerHTML = pending.map(c => `
+          <div class="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3">
+            <div>
+              <span class="font-bold text-xs text-slate-900 block">${c.name}</span>
+              <span class="text-[11px] text-slate-500">${c.eps} • Total: <strong>${formatCOP(Number(c.pilaValue) + Number(c.feeValue))}</strong> (${getPilaDueDayLabel(c.doc)})</span>
+            </div>
+            <button onclick="sendWhatsAppReminder('${c.id}')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0">
+              <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Enviar WA
+            </button>
+          </div>
+        `).join("");
+      }
+
+      const m = document.getElementById("bulk-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+      lucide.createIcons();
+    }
+
+    function openSettingsModal() {
+      document.getElementById("set-accounts").value = appState.settings.paymentAccounts;
+      document.getElementById("set-brand").value = appState.settings.brandName;
+      const m = document.getElementById("settings-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function saveSettingsForm(e) {
+      e.preventDefault();
+      appState.settings.paymentAccounts = document.getElementById("set-accounts").value.trim();
+      appState.settings.brandName = document.getElementById("set-brand").value.trim();
+      saveState();
+      closeModal("settings-modal");
+      showToast("Configuración guardada.");
+    }
+
+    function exportMonthlyCSV() {
+      const period = document.getElementById("period-selector").value;
+      const rows = [
+        ["Periodo", "Nombre", "Documento", "EPS", "AFP", "ARL", "Operador", "Valor_PILA", "Honorarios", "Total_Cobrado", "Estado", "Fecha_Pago", "Numero_Planilla"].join(",")
+      ];
+      appState.clients.forEach(c => {
+        const { status, payment } = getClientPeriodStatus(c, period);
+        const total = Number(c.pilaValue) + Number(c.feeValue);
+        rows.push([
+          period,
+          `"${c.name}"`,
+          c.doc,
+          `"${c.eps}"`,
+          `"${c.afp}"`,
+          `"${c.arl}"`,
+          `"${c.operator}"`,
+          c.pilaValue,
+          c.feeValue,
+          total,
+          status,
+          payment?.date || "",
+          payment?.planillaNum || ""
+        ].join(","));
+      });
+      const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `Relacion_PILA_${period}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast("Excel del mes descargado.");
+    }
+  </script>
+</body>
+</html>
