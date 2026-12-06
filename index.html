@@ -152,7 +152,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div>
           <h2 class="font-extrabold text-lg text-slate-900">Relación Mensual de Afiliados y Planillas</h2>
-          <p class="text-xs text-slate-500">Envía recordatorios de cobro por WhatsApp, registra el pago de la planilla y comparte el soporte en un clic.</p>
+          <p class="text-xs text-slate-500">Gestiona tus cotizantes: envía cobros por WhatsApp, registra pagos, edita datos o elimina clientes retirados.</p>
         </div>
         <span id="table-count-badge" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold self-start sm:self-auto">0 registros</span>
       </div>
@@ -166,7 +166,7 @@
               <th class="py-3 px-2 text-center">Límite PILA</th>
               <th class="py-3 px-2 text-right">Liquidación Mes</th>
               <th class="py-3 px-2 text-center">Estado & Planilla</th>
-              <th class="py-3 px-2 text-right">Acciones WhatsApp / Pago</th>
+              <th class="py-3 px-2 text-right">Acciones (WA / Pago / Editar / Eliminar)</th>
             </tr>
           </thead>
           <tbody id="clients-tbody" class="divide-y divide-slate-100 text-xs"></tbody>
@@ -263,9 +263,12 @@
           </div>
         </div>
 
-        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-          <button type="button" onclick="closeModal('client-modal')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Cancelar</button>
-          <button type="submit" class="px-5 py-2 rounded-xl emerald-gradient text-white text-xs font-extrabold shadow">Guardar Cotizante</button>
+        <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+          <div id="modal-delete-wrapper"></div>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeModal('client-modal')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Cancelar</button>
+            <button type="submit" class="px-5 py-2 rounded-xl emerald-gradient text-white text-xs font-extrabold shadow">Guardar Cotizante</button>
+          </div>
         </div>
       </form>
     </div>
@@ -363,7 +366,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "gestion_pila_pro_v1";
+    const STORAGE_KEY = "gestion_pila_pro_v2";
 
     const DEFAULT_SETTINGS = {
       brandName: "Asesoría Integral en Seguridad Social",
@@ -436,7 +439,7 @@
     let appState = {
       settings: { ...DEFAULT_SETTINGS },
       clients: [],
-      payments: {} // key: "YYYY-MM_CLIENTID" -> { paid: true, date, method, planillaNum, amount }
+      payments: {}
     };
 
     function formatCOP(n) {
@@ -449,7 +452,6 @@
       return `${months[Number(m) - 1] || m} ${y}`;
     }
 
-    // Cálculo aproximado del día hábil límite PILA según últimos 2 dígitos de cédula (Decreto 1990)
     function getPilaDueDayLabel(doc) {
       const clean = String(doc || "").replace(/\D/g, "");
       const last2 = Number(clean.slice(-2) || "0");
@@ -495,14 +497,13 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           appState.settings = parsed.settings || { ...DEFAULT_SETTINGS };
-          appState.clients = parsed.clients?.length ? parsed.clients : DEFAULT_CLIENTS;
+          appState.clients = Array.isArray(parsed.clients) ? parsed.clients : DEFAULT_CLIENTS;
           appState.payments = parsed.payments || {};
           return;
         }
       } catch (e) {}
 
       appState.clients = JSON.parse(JSON.stringify(DEFAULT_CLIENTS));
-      // Dejar 1 cliente pagado de ejemplo en el mes actual
       appState.payments[`${currentYM}_PILA-01`] = {
         paid: true,
         date: now.toISOString().slice(0, 10),
@@ -591,7 +592,8 @@
       const tbody = document.getElementById("clients-tbody");
 
       if (visible.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">No hay cotizantes que coincidan con el filtro.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">No hay cotizantes registrados o que coincidan con el filtro.</td></tr>`;
+        lucide.createIcons();
         return;
       }
 
@@ -670,12 +672,15 @@
                   <button onclick="sendWhatsAppReceipt('${c.id}')" title="Enviar confirmación de planilla por WhatsApp" class="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-[11px] font-bold transition flex items-center gap-1">
                     <i data-lucide="send" class="w-3.5 h-3.5 text-teal-700"></i> Soporte WA
                   </button>
-                  <button onclick="undoPayment('${c.id}')" title="Revertir pago" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">
+                  <button onclick="undoPayment('${c.id}')" title="Revertir pago" class="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50">
                     <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                   </button>
                 `}
-                <button onclick="openClientModal('${c.id}')" title="Editar cotizante" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+                <button onclick="openClientModal('${c.id}')" title="Editar cotizante" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100">
                   <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="deleteClient('${c.id}')" title="Eliminar cotizante" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
               </div>
             </td>
@@ -737,7 +742,7 @@ Cualquier inquietud o certificado que necesites, estamos a tu orden.`;
       window.open(`https://wa.me/${c.phone}?text=${encodeURIComponent(msg)}`, "_blank");
     }
 
-    // ==================== MODALES Y ACCIONES ====================
+    // ==================== MODALES Y ACCIONES (CREAR / EDITAR / ELIMINAR) ====================
     function closeModal(id) {
       const el = document.getElementById(id);
       el.classList.add("hidden");
@@ -745,6 +750,7 @@ Cualquier inquietud o certificado que necesites, estamos a tu orden.`;
     }
 
     function openClientModal(clientId = null) {
+      const deleteWrap = document.getElementById("modal-delete-wrapper");
       if (clientId) {
         const c = appState.clients.find(x => x.id === clientId);
         document.getElementById("client-modal-title").textContent = "Editar Cotizante";
@@ -761,6 +767,7 @@ Cualquier inquietud o certificado que necesites, estamos a tu orden.`;
         document.getElementById("cli-ibc").value = c.ibc;
         document.getElementById("cli-pila").value = c.pilaValue;
         document.getElementById("cli-fee").value = c.feeValue;
+        deleteWrap.innerHTML = `<button type="button" onclick="deleteClient('${c.id}', true)" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Eliminar Cliente</button>`;
       } else {
         document.getElementById("client-modal-title").textContent = "Registrar Nuevo Cotizante";
         document.getElementById("cli-id").value = "";
@@ -770,10 +777,12 @@ Cualquier inquietud o certificado que necesites, estamos a tu orden.`;
         document.getElementById("cli-ibc").value = 1423500;
         document.getElementById("cli-pila").value = 469800;
         document.getElementById("cli-fee").value = 35000;
+        deleteWrap.innerHTML = "";
       }
       const m = document.getElementById("client-modal");
       m.classList.remove("hidden");
       m.classList.add("flex");
+      lucide.createIcons();
     }
 
     function saveClientForm(e) {
@@ -806,6 +815,24 @@ Cualquier inquietud o certificado que necesites, estamos a tu orden.`;
       closeModal("client-modal");
       renderDashboard();
       showToast("Cotizante guardado correctamente.");
+    }
+
+    function deleteClient(clientId, fromModal = false) {
+      const target = appState.clients.find(c => c.id === clientId);
+      if (!target) return;
+      if (!confirm(`¿Seguro que deseas eliminar a "${target.name}" (CC/NIT ${target.doc}) y su historial de pagos?`)) return;
+
+      appState.clients = appState.clients.filter(c => c.id !== clientId);
+      Object.keys(appState.payments).forEach(key => {
+        if (key.endsWith(`_${clientId}`)) {
+          delete appState.payments[key];
+        }
+      });
+
+      saveState();
+      if (fromModal) closeModal("client-modal");
+      renderDashboard();
+      showToast(`Cliente "${target.name}" eliminado.`, "warning");
     }
 
     function openPaymentModal(clientId) {
